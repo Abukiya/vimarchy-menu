@@ -23,7 +23,7 @@ fail() {
 check_repo() {
   [[ -f "$PLUGIN_DIR/manifest.json" ]] || fail "missing root manifest.json in $REPO_DIR"
 
-  local required=(manifest.json Menu.qml MenuModel.js BarWidget.qml)
+  local required=(manifest.json Menu.qml MenuModel.js BarWidget.qml tests/menu-model.test.js)
   local file
   for file in "${required[@]}"; do
     [[ -f "$PLUGIN_DIR/$file" ]] || fail "missing required file: $PLUGIN_DIR/$file"
@@ -66,6 +66,12 @@ PY
       "$PLUGIN_DIR/Menu.qml" "$PLUGIN_DIR/BarWidget.qml"
   else
     echo "note: 'qmllint' not found; skipping QML lint"
+  fi
+
+  if command -v node >/dev/null 2>&1; then
+    node --test "$PLUGIN_DIR/tests/menu-model.test.js"
+  else
+    echo "note: 'node' not found; skipping menu model regression tests"
   fi
 
   echo "repo validation ok"

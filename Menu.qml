@@ -24,7 +24,9 @@ Item {
 
     if (payload.fontFamily) root.fontFamily = payload.fontFamily
 
-    if (payload.mode === "select" || payload.mode === "input") {
+    if (payload.mode === "keybindings") {
+      root.openKeybindings()
+    } else if (payload.mode === "select" || payload.mode === "input") {
       root.openDmenu(payload)
     } else {
       root.openRoute(payload.initialMenu || payload.menu || "root")
@@ -53,9 +55,14 @@ Item {
   property var userMenuItems: []
   property bool opened: false
   property string mode: "menu"
-  readonly property bool dmenuActive: mode === "select" || mode === "input"
+  readonly property bool dmenuActive: mode === "select" || mode === "input" || mode === "keybindings"
   property string dmenuPrompt: ""
   property var dmenuOptions: []
+  property var keybindingsEntries: []
+  property var keybindingsOptions: []
+  property bool keybindingsLoaded: false
+  property bool keybindingsRefreshPending: false
+  property string keybindingsError: ""
   property string selectionFile: ""
   property string doneFile: ""
   property int dmenuWidth: 300
@@ -845,6 +852,15 @@ Item {
       }
       if (index < 0 || index >= displayModel.count) return
       var picked = displayModel.get(index)
+      if (root.mode === "keybindings") {
+        var binding = root.keybindingsEntries[Number(picked.itemId.substring(6))]
+        root.applySerial = root.requestSerial
+        root.opened = false
+        root.filterText = ""
+        if (binding && binding.dispatcher)
+          Util.execArgv(["omarchy-menu-keybindings", "--dispatch", binding.dispatcher, binding.arg])
+        return
+      }
       root.applyDmenuSelection(picked.detail ? picked.label + "\t" + picked.detail : picked.label)
       return
     }
@@ -962,6 +978,48 @@ Item {
 
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
+
+  function keybindingsTitle() {
+    var entry = root.item("learn.keybindings")
+    return (entry && entry.label) ? entry.label : "Keybindings"
+  }
+
+  function refreshKeybindings() {
+    if (keybindingsProc.running) {
+      root.keybindingsRefreshPending = true
+      return
+    }
+    root.keybindingsRefreshPending = false
+    root.keybindingsError = ""
+    keybindingsProc.collected = ""
+    keybindingsProc.command = ["omarchy-menu-keybindings", "--records"]
+    keybindingsProc.running = true
+  }
+
+  function openKeybindings() {
+    root.requestSerial += 1
+    root.mode = "keybindings"
+    root.dmenuPrompt = root.keybindingsTitle()
+    root.dmenuOptions = root.keybindingsOptions
+    root.requestActive = false
+    root.selectionFile = ""
+    root.doneFile = ""
+    root.dmenuWidth = 800
+    root.dmenuMaxHeight = 500
+    root.activeMenu = "root"
+    root.navStack = []
+    root.filterText = ""
+    root.selectedIndex = 0
+    root.cursorActive = true
+    panel.cardTop = -1
+    panel.maxRowsHeight = -1
+    root.disarmPointer()
+    root.opened = true
+    root.rebuildDisplay()
+    root.refreshKeybindings()
+    Qt.callLater(function() { filterInput.forceActiveFocus() })
+  }
+
   ListModel { id: displayModel }
 
   // ----------------------------------------------------------- route surface
@@ -1026,6 +1084,33 @@ Item {
     onExited: {
       if (root.applySerial === root.requestSerial)
         root.opened = false
+    }
+  }
+
+  Process {
+    id: keybindingsProc
+    property string collected: ""
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: keybindingsProc.collected = text
+    }
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 0 && exitStatus === 0) {
+        var parsed = MenuModel.parseKeybindingsRecords(keybindingsProc.collected)
+        root.keybindingsEntries = parsed.entries
+        root.keybindingsOptions = parsed.options
+        root.keybindingsLoaded = true
+        root.keybindingsError = parsed.options.length > 0 ? "" : "No keybindings available"
+        if (root.opened && root.mode === "keybindings") {
+          root.dmenuOptions = root.keybindingsOptions
+          root.rebuildDisplay()
+        }
+      } else if (!root.keybindingsLoaded || root.keybindingsOptions.length === 0) {
+        root.keybindingsError = "Could not load keybindings"
+      }
+
+      if (root.keybindingsRefreshPending)
+        Qt.callLater(function() { root.refreshKeybindings() })
     }
   }
 
@@ -1539,6 +1624,7 @@ Item {
             anchors.centerIn: parent
             spacing: Style.space(8)
             visible: displayModel.count === 0 && root.mode !== "input"
+              && !(root.mode === "keybindings" && keybindingsProc.running && !root.keybindingsLoaded)
 
             Text {
               text: "󰈉"
@@ -1552,7 +1638,9 @@ Item {
 
             Text {
               textFormat: Text.PlainText
-              text: root.filterText ? "No matches for “" + root.filterText + "”" : "Nothing here yet"
+              text: root.filterText
+                ? "No matches for “" + root.filterText + "”"
+                : (root.mode === "keybindings" ? root.keybindingsError : "Nothing here yet")
               color: root.foreground
               opacity: 0.7
               font.family: root.fontFamily

@@ -99,6 +99,10 @@ hl.unbind("SUPER + J")
 hl.unbind("SUPER + K")
 hl.unbind("SUPER + L")
 
+-- Keep keybindings on SUPER+I and move language cycling to a free chord.
+o.rebind("SUPER + I", "Show keybindings", hl.dsp.exec_cmd("omarchy-menu-keybindings"))
+o.bind("SUPER + ALT + I", "Switch input language", "omarchy-input-method cycle")
+
 o.bind("SUPER + H", "Focus left", hl.dsp.focus({ direction = "left" }))
 o.bind("SUPER + J", "Focus down", hl.dsp.focus({ direction = "down" }))
 o.bind("SUPER + K", "Focus up", hl.dsp.focus({ direction = "up" }))
@@ -152,6 +156,8 @@ default `apps` row into a dock action; add this user-menu override to
 
 - `SUPER+SPACE` — open the menu
 - `SUPER+ALT+SPACE` — open the Apps submenu
+- `SUPER+I` — open the searchable keybindings menu
+- `SUPER+ALT+I` — cycle input language
 - `SUPER+J` / `SUPER+K` — move down/up
 - `SUPER+L` — enter or activate
 - `SUPER+H` — go back
@@ -161,6 +167,13 @@ default `apps` row into a dock action; add this user-menu override to
 
 When the menu is closed, the four vim keys retain their normal window-focus
 role from `bindings.lua`.
+
+The keybindings view is available from `SUPER+I` and the menu's Learn >
+Keybindings item. Both use Omarchy's `mode: "keybindings"` route; the plugin
+loads searchable records from `omarchy-menu-keybindings --records` and
+dispatches the selected binding with `--dispatch`. Omarchy also binds input
+language cycling to `SUPER+I` by default, so the configuration above uses
+`o.rebind` and moves that action to `SUPER+ALT+I`.
 
 ## Development
 
@@ -196,10 +209,13 @@ Run the repository check before publishing:
 
 ```sh
 ./scripts/release-check.sh --repo
+# Or run the focused menu model tests directly:
+node --test tests/menu-model.test.js
 ```
 
 The check validates required files, manifest fields, the MIT license value,
-symlink absence, and QML syntax when `qmllint` is available.
+symlink absence, QML syntax when `qmllint` is available, and menu model
+regressions when Node.js is available.
 
 ## How it works
 
@@ -215,6 +231,8 @@ symlink absence, and QML syntax when `qmllint` is available.
 6. For Apps, the plugin prefers Omarchy's `shell.appLibrary`. If that service
    is unavailable for a cloned menu, the local fallback reads desktop entries
    from the user-space QML environment and applies the same hide rules.
+7. The keybindings route loads and filters Omarchy's tab-separated binding
+   records, then dispatches the selected record through the stock helper.
 
 See [Architecture](docs/architecture.md) for the loader and call path,
 [Hyprland integration](docs/hyprland-integration.md) for the binding handoff,
@@ -228,6 +246,7 @@ comparison.
 | Menu does not open | Run `omarchy plugin enable abukiya.menu` followed by `omarchy-shell shell rescanPlugins`. |
 | `SUPER+ALT+SPACE` opens the dock or HJKL does nothing | Add both Omarchy 4.5 overrides from [Configure Hyprland](#configure-hyprland), reload the menu with `omarchy menu refresh`, then run `hyprctl reload`. |
 | `SUPER+J` moves a window while the menu is open | Add the `layer.opened`/`layer.closed` block, then run `hyprctl reload`. |
+| `SUPER+I` or Learn > Keybindings opens the root menu or a blank panel | Run `./sync.sh`, then `omarchy restart shell` to load the updated QML; confirm `omarchy-menu-keybindings --records` returns rows and use `o.rebind` to resolve the `SUPER+I` language-cycle conflict. |
 | Apps shows “Nothing here yet” | Confirm `fallbackAppLibrary` exists in `Menu.qml`, run `omarchy plugin validate`, and restart the shell with `omarchy restart shell`. |
 | Bar stops responding after switching | Run `omarchy restart shell`; then validate that the live copy matches the repository. |
 | Plugin validation fails | Run `./scripts/release-check.sh --repo` and inspect `qmllint` output. |
