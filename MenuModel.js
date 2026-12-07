@@ -1,3 +1,19 @@
+// Keep normalized defaults from overwriting fields omitted by a user override.
+var MENU_ITEM_FIELDS = [
+  "parent",
+  "icon",
+  "iconFont",
+  "label",
+  "title",
+  "target",
+  "description",
+  "action",
+  "provider",
+  "aliases",
+  "when",
+  "checked"
+]
+
 function stripJsonc(raw) {
   return String(raw || "")
     .replace(/^\s*\/\/[^\n]*(\n|$)/gm, "")
@@ -13,6 +29,11 @@ function normalizeAliases(value) {
 function normalizeItem(id, raw) {
   var value = raw || {}
   var aliases = normalizeAliases(value.aliases)
+  var providedFields = []
+  for (var i = 0; i < MENU_ITEM_FIELDS.length; i++) {
+    var field = MENU_ITEM_FIELDS[i]
+    if (Object.prototype.hasOwnProperty.call(value, field)) providedFields.push(field)
+  }
   var parent = value.parent
   if (parent === undefined)
     parent = id.indexOf(".") >= 0 ? id.split(".").slice(0, -1).join(".") : "root"
@@ -34,7 +55,8 @@ function normalizeItem(id, raw) {
     provider: value.provider || "",
     aliases: aliases,
     when: value.when || "",
-    checked: value.checked || ""
+    checked: value.checked || "",
+    _providedFields: providedFields
   }
 }
 
@@ -74,10 +96,17 @@ function mergeMenuSources(defaultItems, userItems) {
       if (!entry || !entry.id) continue
       if (!nextItems[entry.id]) nextOrder.push(entry.id)
       var prior = nextItems[entry.id] || {}
+      var hasPrior = !!nextItems[entry.id]
+      var providedFields = Array.isArray(entry._providedFields) ? entry._providedFields : null
       var merged = {}
       for (var k in prior) merged[k] = prior[k]
-      for (var k2 in entry) merged[k2] = entry[k2]
+      for (var k2 in entry) {
+        if (k2 === "_providedFields") continue
+        if (!hasPrior || !providedFields || providedFields.indexOf(k2) >= 0)
+          merged[k2] = entry[k2]
+      }
       merged.id = entry.id
+      merged.kind = merged.action ? "action" : (merged.target ? "link" : "menu")
       nextItems[entry.id] = merged
     }
   }
@@ -477,6 +506,36 @@ function guardScript(items) {
   return guards ? guardPrelude(guards) + guards : ""
 }
 
+// Parses tab-separated records from `omarchy-menu-keybindings --records`:
+// "<display>\t<dispatcher>\t<arg>". Arguments may themselves contain tabs.
+function parseKeybindingsRecords(raw) {
+  var lines = String(raw || "").split("\n")
+  var entries = []
+  var options = []
+
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i]
+    if (!line) continue
+
+    var firstTab = line.indexOf("\t")
+    if (firstTab < 0) {
+      entries.push({ label: line, dispatcher: "", arg: "" })
+      options.push(line)
+      continue
+    }
+
+    var label = line.substring(0, firstTab)
+    var remainder = line.substring(firstTab + 1)
+    var secondTab = remainder.indexOf("\t")
+    var dispatcher = secondTab < 0 ? remainder : remainder.substring(0, secondTab)
+    var arg = secondTab < 0 ? "" : remainder.substring(secondTab + 1)
+    entries.push({ label: label, dispatcher: dispatcher, arg: arg })
+    options.push(label)
+  }
+
+  return { entries: entries, options: options }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     guardReaders: GUARD_READERS,
@@ -505,6 +564,7 @@ if (typeof module !== "undefined") {
     descriptionTextMatches: descriptionTextMatches,
     matchesQuery: matchesQuery,
     searchScore: searchScore,
+    parseKeybindingsRecords: parseKeybindingsRecords,
     displayRow: displayRow
   }
 }

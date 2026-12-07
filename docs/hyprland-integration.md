@@ -21,7 +21,8 @@ hl.unbind("SUPER + L")
 
 -- Re-home split toggle and keybind overlay
 o.bind("SUPER + U", "Toggle window split", hl.dsp.layout("togglesplit"))
-o.bind("SUPER + I", "Show keybindings", hl.dsp.exec_cmd("omarchy-menu-keybindings"))
+o.rebind("SUPER + I", "Show keybindings", hl.dsp.exec_cmd("omarchy-menu-keybindings"))
+o.bind("SUPER + ALT + I", "Switch input language", "omarchy-input-method cycle")
 o.bind("SUPER + Y", "Toggle workspace layout", hl.dsp.exec_cmd("omarchy-hyprland-workspace-layout-toggle"))
 
 -- Vim-style focus movement (active when menu closed)
@@ -49,6 +50,19 @@ hl.on("layer.closed", function(layer)
   end
 end)
 ```
+
+## Keybindings menu
+
+Omarchy 4.5 sends both the `SUPER+I` launcher and Learn > Keybindings to
+`omarchy.menu` with `{"mode":"keybindings"}`. The cloned plugin handles that
+mode by loading `omarchy-menu-keybindings --records`, displaying searchable
+rows, and dispatching a selected row through `--dispatch`.
+
+Omarchy also assigns `SUPER+I` to input-language cycling by default. Use
+`o.rebind` for the keybindings launcher and move language cycling to
+`SUPER+ALT+I`, as shown above. After syncing a QML change, run
+`omarchy restart shell` if the old mode still appears; the shell may keep a
+stale menu component loaded.
 
 Layer namespace is `omarchy-menu` from `Menu.qml` (`WlrLayershell.namespace:
 "omarchy-menu"`). Omarchy 4.5's default Apps shortcut opens the separate
@@ -80,6 +94,10 @@ hyprctl reload; hyprctl configerrors
 
 # Omarchy 4.5 routing: the Apps shortcut should be the menu route, not dock.
 omarchy menu keybindings --print | grep -E 'SUPER ALT + SPACE|Apps'
+
+# The keybindings launcher and input-language cycle must be separate.
+omarchy menu keybindings --print | grep -E 'SUPER( ALT)? + I|Show keybindings|Switch input language'
+omarchy-menu-keybindings --records | head
 ```
 
 ## Test matrix
@@ -91,6 +109,9 @@ omarchy menu keybindings --print | grep -E 'SUPER ALT + SPACE|Apps'
 | Menu open on `apps` (48 rows) | `SUPER+J` | Next app |
 | Menu open, filter typed | `SUPER+H` | Delete last filter char; empty filter → `goBack()` |
 | Menu open, any | `SUPER+L` | Enter submenu / activate |
+| Menu closed | `SUPER+I` | Open searchable keybindings list |
+| Menu closed | `SUPER+ALT+I` | Cycle input language |
+| Learn > Keybindings | Activate row | Open the same searchable keybindings list |
 
 ## Notes
 
